@@ -99,12 +99,13 @@ header {
     z-index: 999;
 }
 
-.banner h2, .courses-banner h2 {
+.banner h1, .banner h2, .courses-banner h1, .courses-banner h2 {
     font-size: 3.28125rem;
     font-weight: 600;
 }
 
 .banner-map {
+    height: auto;
     position: absolute;
     top: 0;
     right: 0;
@@ -475,7 +476,7 @@ header {
 .courses-banner {
     min-height: 100vh;
     width: 100%;
-    background-image: url("../assets/images/banner-bg.png");
+    background-image: url("../assets/images/banner-bg-min.png");
     background-repeat: no-repeat;
     background-size: cover;
     background-position: left;
@@ -932,7 +933,7 @@ footer {
         margin-top: 24rem;
     }
 
-    .banner-content-wrapper h2 {
+    .banner-content-wrapper h1, .banner-content-wrapper h2 {
         font-size: 2.28125rem;
     }
 
@@ -984,7 +985,7 @@ footer {
         padding: 8rem 0;
     }
 
-    .courses-banner.blockchain-c h2 {
+    .courses-banner.blockchain-c h1, .courses-banner.blockchain-c h2 {
         font-size: 2.18125rem;
     }
 
@@ -1013,5 +1014,72 @@ footer {
 
     .big-heading {
         font-size: 1.74375rem;
+    }
+}
+
+/* Thank-you page: next steps after applying */
+.banner .next-steps-title {
+    font-size: 1.171875rem;
+    font-weight: 600;
+    margin: 2rem 0 1rem;
+}
+
+.next-steps {
+    list-style: none;
+    counter-reset: step;
+    padding: 0;
+    margin: 0 0 1.75rem;
+}
+
+.next-steps li {
+    counter-increment: step;
+    position: relative;
+    padding-left: 2.6rem;
+    margin-bottom: 1rem;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.next-steps li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1.8rem;
+    height: 1.8rem;
+    border-radius: 50%;
+    background-color: #08FABF;
+    color: #000000;
+    font-weight: 600;
+    font-size: 0.85rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+@media (max-width: 767px) {
+    .thank-you-banner {
+        align-items: flex-start;
+        padding-bottom: 4rem;
+    }
+
+    .thank-you-banner .banner-content-wrapper {
+        margin-top: calc(105vw + 3rem);
+    }
+}
+
+/* Keep the desktop nav on one line between 992px and 1199px */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+    header .navbar-nav .nav-link {
+        white-space: nowrap;
+        padding-left: .4rem;
+        padding-right: .4rem;
+        font-size: .9rem;
+    }
+
+    header .navbar .btn-primary {
+        white-space: nowrap;
+        padding: 10px 20px;
+        font-size: .9rem;
     }
 }

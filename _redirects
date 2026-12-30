@@ -1,0 +1,11 @@
+# Netlify redirects. Test each rule on a deploy preview with curl -I before relying on it.
+
+# Old Netlify host -> canonical www host (only fires on the netlify.app domain)
+https://africadataschool.netlify.app/*  https://www.africadataschool.com/:splat  301!
+
+# Deleted duplicate thank-you page
+/thank-you-datanalysis-powerbi%20(copy).html  /thank-you  301
+
+# Short Apply URLs -> the live application form (forced, because apply.html still exists as a noindex fallback)
+/apply       https://dexvirtual-zoom.vercel.app/apply/ads  302!
+/apply.html  https://dexvirtual-zoom.vercel.app/apply/ads  302!

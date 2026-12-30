@@ -1,7 +1,4 @@
-User-agent: Googlebot
-Disallow: /nogooglebot/
-
 User-agent: *
 Allow: /
 
-sitemap: https://africadataschool.com/sitemap.xml
+Sitemap: https://www.africadataschool.com/sitemap.xml
