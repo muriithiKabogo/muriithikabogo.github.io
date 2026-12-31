@@ -20,6 +20,18 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="/assets/images/favicon-48.png">
   <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
+  <!-- Consent defaults (js/ads-consent.js): ADS_CONSENT_MODE is 'optout' or 'optin' -->
+  <script>
+  window.ADS_CONSENT_MODE=window.ADS_CONSENT_MODE||'optout';
+  window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+  (function(w){var n=w.navigator||{},m=w.ADS_CONSENT_MODE,a=null,c,d='denied',g='granted';
+  try{c=JSON.parse(localStorage.getItem('ads_consent')||'null');if(c&&c.v==='2027-01'&&new Date().getTime()-c.at<3.4128e10){a=c.ads;}}catch(e){}
+  if(n.globalPrivacyControl===true||n.doNotTrack==='1'||w.doNotTrack==='1'){a=false;}
+  w.ADS_ADS_OK=m==='optin'?a===true:a!==false;
+  if(m==='optin'||a===false){gtag('consent','default',{ad_storage:d,ad_user_data:d,ad_personalization:d,analytics_storage:d,wait_for_update:500});}
+  if(m==='optin'&&a===true){gtag('consent','update',{ad_storage:g,ad_user_data:g,ad_personalization:g,analytics_storage:g});}
+  })(window);
+  </script>
   <!-- Google Tag Manager -->
   <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
             new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
@@ -454,6 +466,7 @@
       </div>
       <div class="footer-bottom">
         <p>&copy; 2026 Africa Data School. All rights reserved. Available in 20+ countries across Africa.</p>
+        <p class="ads-privacy-line" style="margin:.75rem 0 0;font-size:.85rem;opacity:.8"><a href="/privacy" style="display:inline;margin:0;color:inherit;text-decoration:none">Privacy</a> &middot; <a href="#" data-ads-privacy-choices style="display:inline;margin:0;color:inherit;text-decoration:none">Privacy choices</a></p>
       </div>
     </div>
   </footer>
@@ -470,7 +483,9 @@
       }
     });
   </script>
-<script src="js/attribution.js" defer></script>
+<script src="/js/ads-insights.js" defer></script>
+<script src="/js/attribution.js" defer></script>
+<script src="/js/ads-consent.js" defer></script>
 </body>
 
 </html>

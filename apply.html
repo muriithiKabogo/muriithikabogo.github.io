@@ -19,6 +19,18 @@
     <link rel="stylesheet" href="https://unpkg.com/swiper/swiper-bundle.min.css">
     <link href="css/style.css" rel="stylesheet"/>
 
+    <!-- Consent defaults (js/ads-consent.js): ADS_CONSENT_MODE is 'optout' or 'optin' -->
+    <script>
+    window.ADS_CONSENT_MODE=window.ADS_CONSENT_MODE||'optout';
+    window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+    (function(w){var n=w.navigator||{},m=w.ADS_CONSENT_MODE,a=null,c,d='denied',g='granted';
+    try{c=JSON.parse(localStorage.getItem('ads_consent')||'null');if(c&&c.v==='2027-01'&&new Date().getTime()-c.at<3.4128e10){a=c.ads;}}catch(e){}
+    if(n.globalPrivacyControl===true||n.doNotTrack==='1'||w.doNotTrack==='1'){a=false;}
+    w.ADS_ADS_OK=m==='optin'?a===true:a!==false;
+    if(m==='optin'||a===false){gtag('consent','default',{ad_storage:d,ad_user_data:d,ad_personalization:d,analytics_storage:d,wait_for_update:500});}
+    if(m==='optin'&&a===true){gtag('consent','update',{ad_storage:g,ad_user_data:g,ad_personalization:g,analytics_storage:g});}
+    })(window);
+    </script>
     <!-- Google Tag Manager -->
     <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
             new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
@@ -55,6 +67,10 @@
 <script src="https://unpkg.com/swiper/swiper-bundle.min.js"></script>
 <script src="js/main.js" defer></script>
 
-<script src="js/attribution.js" defer></script>
+<p class="ads-privacy-line" style="text-align:center;padding:1.25rem 1rem;color:#555;margin:.75rem 0 0;font-size:.85rem;opacity:.8"><a href="/privacy" style="display:inline;margin:0;color:inherit;text-decoration:none">Privacy</a> &middot; <a href="#" data-ads-privacy-choices style="display:inline;margin:0;color:inherit;text-decoration:none">Privacy choices</a></p>
+
+<script src="/js/ads-insights.js" defer></script>
+<script src="/js/attribution.js" defer></script>
+<script src="/js/ads-consent.js" defer></script>
 </body>
 </html>

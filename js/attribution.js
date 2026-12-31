@@ -1,25 +1,32 @@
 /*
- * Africa Data School: campaign attribution for Apply links.
+ * Africa Data School: campaign attribution for Apply links (v2).
  *
- * 1. Saves utm_* / gclid / fbclid from the landing URL (plus the landing path)
- *    in sessionStorage and a 30-day first-party cookie.
- * 2. With no campaign in the URL and nothing saved yet, works out the source
- *    from document.referrer (search engine, social network, other site, direct).
- * 3. Adds the saved values, the landing path (lp) and a default
- *    utm_campaign=site-<page> to every link to the application form
- *    (a[href*="/apply/"]) without overwriting values the link already has.
- *    A data-pos attribute on a link becomes utm_content.
- * 4. Pushes {event: 'apply_click', course, page} to the GTM dataLayer on click.
+ * 1. Saves the campaign keys of the landing URL (utm_*, click ids, ssn, placement), the
+ *    external referrer host and the landing path as a first touch (ft, kept) and a last
+ *    touch (lt, replaced) in sessionStorage and a 90-day first-party cookie (ads_attr).
+ *    Nothing is invented: a visit without campaign keys or an outside referrer changes nothing.
+ * 2. Adds the last touch, ref, lp, cta (data-pos), cp (this page), ft and aid (the visit
+ *    counter's browser id, when there is one) to every Apply link, without overwriting values
+ *    the link already has. Runs on load and again just before the click navigates.
+ * 3. Pushes {event: 'apply_click', course, page} to the GTM dataLayer on click.
+ * With "Count my visits" off it stores nothing and adds only the link's own parameters.
  *
  * No dependencies, ES5 only, and it never throws.
  */
-(function () {
+(function (w, d) {
   'use strict';
 
-  var KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid'];
+  var KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'gbraid', 'wbraid',
+    'msclkid', 'ttclid', 'li_fat_id', 'twclid', 'ssn', 'placement'];
   var STORE = 'ads_attr';
-  var COOKIE_DAYS = 30;
-  var OWN_HOSTS = /(^|\.)africadataschool\.com$|(^|\.)africadataschool\.netlify\.app$/i;
+  var COOKIE_DAYS = 90;
+  var MAXV = 150;
+  var OWN = /(^|\.)africadataschool\.com$|^africadataschool\.netlify\.app$|^dexvirtual-zoom\.vercel\.app$|^dexvirtual-16-58-225-60\.sslip\.io$/;
+  var APPLY_HOSTS = /(^|\.)africadataschool\.com$|^africadataschool\.netlify\.app$|^dexvirtual-zoom\.vercel\.app$/;
+  var BAD = /[^\s@]+@[^\s@]+\.[^\s@]+|(\+?254|0)[17]\d{8}|\d{9,}|eyJ[\w-]*\.[\w-]+\.[\w-]+/;
+  var loc = w.location;
+
+  function now() { return new Date().getTime(); }
 
   function safeDecode(v) {
     try { return decodeURIComponent(String(v).replace(/\+/g, ' ')); } catch (e) { return String(v); }
@@ -35,14 +42,21 @@
       var eq = parts[i].indexOf('=');
       var k = safeDecode(eq === -1 ? parts[i] : parts[i].substring(0, eq));
       var v = eq === -1 ? '' : safeDecode(parts[i].substring(eq + 1));
-      if (!(k in out)) { out[k] = v; }
+      if (!Object.prototype.hasOwnProperty.call(out, k)) { out[k] = v; }
     }
     return out;
   }
 
+  function optedOut() {
+    try {
+      if (w.adsInsights && w.adsInsights.isOptedOut) { return !!w.adsInsights.isOptedOut(); }
+      return w.localStorage.getItem('ads_optout') === '1';
+    } catch (e) { return false; }
+  }
+
   function readCookie(name) {
     try {
-      var all = document.cookie ? document.cookie.split('; ') : [];
+      var all = d.cookie ? d.cookie.split('; ') : [];
       for (var i = 0; i < all.length; i++) {
         var eq = all[i].indexOf('=');
         if (eq > 0 && all[i].substring(0, eq) === name) { return safeDecode(all[i].substring(eq + 1)); }
@@ -51,83 +65,117 @@
     return null;
   }
 
-  function save(data) {
-    var json = JSON.stringify(data);
-    try { window.sessionStorage.setItem(STORE, json); } catch (e) { /* storage blocked */ }
+  function writeCookie(value, days) {
     try {
-      var secure = location.protocol === 'https:' ? '; Secure' : '';
-      document.cookie = STORE + '=' + encodeURIComponent(json) + '; Max-Age=' + (COOKIE_DAYS * 86400) +
-        '; Path=/; SameSite=Lax' + secure;
+      var secure = loc.protocol === 'https:' ? '; Secure' : '';
+      d.cookie = STORE + '=' + encodeURIComponent(value) + '; Max-Age=' + (days * 86400) + '; Path=/; SameSite=Lax' + secure;
     } catch (e) { /* cookies blocked */ }
   }
 
+  function save(data) {
+    var json = JSON.stringify(data);
+    try { w.sessionStorage.setItem(STORE, json); } catch (e) { /* storage blocked */ }
+    writeCookie(json, COOKIE_DAYS);
+  }
+
+  function clear() {
+    try { w.sessionStorage.removeItem(STORE); } catch (e) { /* ignore */ }
+    writeCookie('', 0);
+  }
+
+  // v2 {ft, lt}; v1 {params, lp} is read as both.
   function load() {
     var raw = null;
-    try { raw = window.sessionStorage.getItem(STORE); } catch (e) { /* ignore */ }
+    try { raw = w.sessionStorage.getItem(STORE); } catch (e) { /* ignore */ }
     if (!raw) { raw = readCookie(STORE); }
     if (!raw) { return null; }
     try {
       var data = JSON.parse(raw);
-      if (data && typeof data === 'object' && data.params && typeof data.params === 'object') { return data; }
+      if (data && typeof data === 'object') {
+        if (data.lt && typeof data.lt === 'object') { return { ft: data.ft || data.lt, lt: data.lt }; }
+        if (data.params && typeof data.params === 'object') { return { ft: data, lt: data }; }
+      }
     } catch (e) { /* bad value */ }
     return null;
   }
 
   function hostOf(url) {
     var m = /^[a-z][a-z0-9+.\-]*:\/\/([^\/?#:]+)/i.exec(url || '');
-    return m ? m[1].toLowerCase() : '';
+    return m ? m[1].toLowerCase().replace(/^www\./, '') : '';
   }
 
-  function fromReferrer(ref) {
-    var host = hostOf(ref);
-    if (!host || host === location.hostname.toLowerCase() || OWN_HOSTS.test(host)) {
-      return { utm_source: 'direct', utm_medium: 'site' };
-    }
-    var h = host.replace(/^www\./, '');
-    if (/(^|\.)google\.[a-z.]+$/.test(h)) { return { utm_source: 'google', utm_medium: 'organic' }; }
-    if (/(^|\.)bing\.com$/.test(h)) { return { utm_source: 'bing', utm_medium: 'organic' }; }
-    if (/(^|\.)duckduckgo\.com$/.test(h)) { return { utm_source: 'duckduckgo', utm_medium: 'organic' }; }
-    if (/(^|\.)yahoo\.[a-z.]+$/.test(h)) { return { utm_source: 'yahoo', utm_medium: 'organic' }; }
-    if (/(^|\.)facebook\.com$/.test(h) || h === 'fb.me') { return { utm_source: 'facebook', utm_medium: 'social' }; }
-    if (/(^|\.)instagram\.com$/.test(h)) { return { utm_source: 'instagram', utm_medium: 'social' }; }
-    if (/(^|\.)linkedin\.com$/.test(h) || h === 'lnkd.in') { return { utm_source: 'linkedin', utm_medium: 'social' }; }
-    if (h === 't.co' || /(^|\.)(twitter|x)\.com$/.test(h)) { return { utm_source: 'twitter', utm_medium: 'social' }; }
-    return { utm_source: h, utm_medium: 'referral' };
+  function externalRef() {
+    var h = hostOf(d.referrer);
+    if (!h || h === String(loc.hostname).toLowerCase().replace(/^www\./, '')) { return ''; }
+    if (OWN.test(h) && h !== 'blog.africadataschool.com') { return ''; }
+    return h.slice(0, 100);
   }
 
   function pageSlug() {
-    var path = (location.pathname || '/').replace(/\/+$/, '');
+    var path = (loc.pathname || '/').replace(/\/+$/, '');
     var last = path.substring(path.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
     if (!last || last === 'index') { return 'home'; }
     return last.toLowerCase().replace(/[^a-z0-9\-]+/g, '-');
   }
 
   function capture() {
-    var query = parseQuery(location.search);
+    var query = parseQuery(loc.search);
     var params = {};
     var found = false;
     for (var i = 0; i < KEYS.length; i++) {
-      if (query[KEYS[i]]) { params[KEYS[i]] = query[KEYS[i]]; found = true; }
+      var k = KEYS[i], v = query[k];
+      if (!v) { continue; }
+      v = String(v).replace(/^\s+|\s+$/g, '');
+      if (k.indexOf('utm_') === 0 && BAD.test(v)) { v = '[redacted]'; }
+      if (v) { params[k] = v.slice(0, MAXV); found = true; }
     }
-    if (found) {
-      var data = { params: params, lp: location.pathname };
+    var ref = externalRef();
+    var stored = load();
+    if (found || ref) {
+      var touch = { params: params, lp: loc.pathname, at: now() };
+      if (ref) { touch.ref = ref; }
+      var data = { ft: stored && stored.ft ? stored.ft : touch, lt: touch };
       save(data);
       return data;
     }
-    var stored = load();
     if (stored) {
       // Keep the session copy in step with the cookie.
-      try { if (!window.sessionStorage.getItem(STORE)) { window.sessionStorage.setItem(STORE, JSON.stringify(stored)); } } catch (e) { /* ignore */ }
+      try { if (!w.sessionStorage.getItem(STORE)) { w.sessionStorage.setItem(STORE, JSON.stringify(stored)); } } catch (e) { /* ignore */ }
       return stored;
     }
-    var derived = { params: fromReferrer(document.referrer), lp: location.pathname };
-    save(derived);
-    return derived;
+    var direct = { params: {}, lp: loc.pathname, at: now() };
+    var first = { ft: direct, lt: direct };
+    save(first);
+    return first;
   }
 
-  function decorate(link, data) {
-    var href = link.getAttribute('href');
-    if (!href || href.indexOf('/apply/') === -1) { return; }
+  function ftValue(ft) {
+    if (!ft || !ft.at) { return ''; }
+    var p = ft.params || {};
+    var parts = [p.utm_source, p.utm_medium, p.utm_campaign, ft.ref, ft.lp, Math.floor(ft.at / 1000)];
+    for (var i = 0; i < parts.length; i++) { parts[i] = String(parts[i] === undefined || parts[i] === null ? '' : parts[i]).replace(/\|/g, ' '); }
+    return parts.join('|').slice(0, 300);
+  }
+
+  function isApply(link) {
+    var href = link.getAttribute('href') || '';
+    if (href.indexOf('/apply') === -1) { return false; }
+    var host = String(link.hostname || '').toLowerCase().replace(/^www\./, '');
+    return !host || host === String(loc.hostname).toLowerCase().replace(/^www\./, '') || APPLY_HOSTS.test(host);
+  }
+
+  function visitorId() {
+    try { return w.adsInsights && w.adsInsights.vid ? w.adsInsights.vid() : null; } catch (e) { return null; }
+  }
+
+  // Rebuilds the link from its original address each time, so aid and opt-out stay current.
+  function decorate(link, data, out) {
+    var original = link.getAttribute('data-ads-href');
+    if (original === null) {
+      original = link.getAttribute('href') || '';
+      link.setAttribute('data-ads-href', original);
+    }
+    var href = original;
     var hash = '';
     var hashAt = href.indexOf('#');
     if (hashAt !== -1) { hash = href.substring(hashAt); href = href.substring(0, hashAt); }
@@ -140,21 +188,29 @@
       existing[k] = v;
       add.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));
     };
-    var params = (data && data.params) || {};
-    for (var i = 0; i < KEYS.length; i++) { put(KEYS[i], params[KEYS[i]]); }
-    put('utm_campaign', 'site-' + pageSlug());
-    var pos = link.getAttribute('data-pos');
-    if (pos) { put('utm_content', pos); }
-    put('lp', (data && data.lp) || location.pathname);
-    if (!add.length) { return; }
+    if (!out && data) {
+      var lt = data.lt || {};
+      var params = lt.params || {};
+      for (var i = 0; i < KEYS.length; i++) { put(KEYS[i], params[KEYS[i]]); }
+      put('ref', lt.ref);
+      put('lp', lt.lp);
+      put('cta', link.getAttribute('data-pos'));
+      put('cp', pageSlug());
+      put('ft', ftValue(data.ft));
+      put('aid', visitorId());
+    }
     var sep = qAt === -1 ? '?' : (/[?&]$/.test(href) ? '' : '&');
-    link.setAttribute('href', href + sep + add.join('&') + hash);
+    var next = add.length ? href + sep + add.join('&') + hash : original;
+    if (link.getAttribute('href') !== next) { link.setAttribute('href', next); }
   }
 
-  function decorateAll(data) {
-    var links = document.querySelectorAll('a[href*="/apply/"]');
+  var state = null;
+
+  function decorateAll() {
+    var out = optedOut();
+    var links = d.querySelectorAll('a[href*="/apply"]');
     for (var i = 0; i < links.length; i++) {
-      try { decorate(links[i], data); } catch (e) { /* skip this link */ }
+      try { if (isApply(links[i])) { decorate(links[i], state, out); } } catch (e) { /* skip this link */ }
     }
   }
 
@@ -162,28 +218,36 @@
     try {
       var el = event.target;
       while (el && el.nodeType === 1 && el.tagName !== 'A') { el = el.parentNode; }
-      if (!el || el.nodeType !== 1) { return; }
+      if (!el || el.nodeType !== 1 || !isApply(el)) { return; }
+      var out = optedOut();
+      if (out) { clear(); }
+      decorate(el, state, out);
+      if (out) { return; }
       var href = el.getAttribute('href') || '';
-      if (href.indexOf('/apply/') === -1) { return; }
       var qAt = href.indexOf('?');
       var q = parseQuery(qAt === -1 ? '' : href.substring(qAt).split('#')[0]);
-      window.dataLayer = window.dataLayer || [];
-      window.dataLayer.push({ event: 'apply_click', course: q.course || '', page: location.pathname });
+      w.dataLayer = w.dataLayer || [];
+      w.dataLayer.push({ event: 'apply_click', course: q.course || '', page: loc.pathname });
     } catch (e) { /* never block navigation */ }
   }
 
   function run() {
-    var data = null;
-    try { data = capture(); } catch (e) { data = null; }
-    try { decorateAll(data); } catch (e) { /* ignore */ }
+    try {
+      if (optedOut()) { clear(); state = null; } else { state = capture(); }
+    } catch (e) { state = null; }
+    try { decorateAll(); } catch (e) { /* ignore */ }
   }
 
+  w.adsAttribution = {
+    clear: function () { try { clear(); state = null; decorateAll(); } catch (e) { /* ignore */ } }
+  };
+
   try {
-    if (document.addEventListener) { document.addEventListener('click', onClick, true); }
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', run);
+    if (d.addEventListener) { d.addEventListener('click', onClick, true); }
+    if (d.readyState === 'loading') {
+      d.addEventListener('DOMContentLoaded', run);
     } else {
       run();
     }
   } catch (e) { /* never throw */ }
-})();
+})(window, document);
